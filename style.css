@@ -174,16 +174,23 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-dim)
 }
 .chip.active { background: var(--accent); border-color: var(--accent); color: #0c1712; font-weight: 700; }
 
+.last-time-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
 .last-time {
+  flex: 1;
   background: #24243660;
   border: 1px dashed var(--border);
   border-radius: 10px;
   padding: 10px 12px;
-  margin-bottom: 14px;
   font-size: 13.5px;
   color: var(--text-dim);
 }
 .last-time strong { color: var(--text); }
+.last-time-row .btn { flex: 0 0 auto; }
 
 .set-input-row {
   display: flex;

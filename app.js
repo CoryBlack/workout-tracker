@@ -356,16 +356,26 @@ function onExercisePicked() {
   if (existing && !selectedCategory) selectedCategory = existing.category;
 
   const last = findLastInstance(existing ? existing.name : name, currentWorkout.id);
+  const clearBtn = `<button type="button" class="btn small" id="clearExercisePickBtn">Clear</button>`;
   if (last) {
-    box.innerHTML = `<div class="last-time"><strong>Last time (${formatDate(last.date)}):</strong> ` +
-      last.sets.map(s => formatSetText(s)).join(', ') + `</div>`;
+    box.innerHTML = `<div class="last-time-row"><div class="last-time"><strong>Last time (${formatDate(last.date)}):</strong> ` +
+      last.sets.map(s => formatSetText(s)).join(', ') + `</div>${clearBtn}</div>`;
     if (!currentSets.length) {
       currentSets = last.sets.map(s => ({ reps: s.reps, weight: s.weight }));
       renderSetsBuilder();
     }
   } else {
-    box.innerHTML = `<div class="last-time">No previous record for this exercise yet.</div>`;
+    box.innerHTML = `<div class="last-time-row"><div class="last-time">No previous record for this exercise yet.</div>${clearBtn}</div>`;
   }
+  document.getElementById('clearExercisePickBtn').addEventListener('click', clearExercisePicker);
+}
+
+function clearExercisePicker() {
+  document.getElementById('exercisePicker').value = '';
+  document.getElementById('lastTimeBox').innerHTML = '';
+  currentSets = [];
+  renderSetsBuilder();
+  document.getElementById('exercisePicker').focus();
 }
 
 function addExerciseToWorkout() {
