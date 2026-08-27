@@ -246,6 +246,18 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// Matches anywhere in the name (not just the start), ranked so earlier matches —
+// prefix matches especially — sort above a match buried later in the name.
+function matchExercises(pool, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return pool.slice();
+  return pool
+    .map(e => ({ e, i: e.name.toLowerCase().indexOf(q) }))
+    .filter(m => m.i !== -1)
+    .sort((a, b) => a.i - b.i || a.e.name.localeCompare(b.e.name))
+    .map(m => m.e);
+}
+
 // ---------- Exercise library / per-exercise history ----------
 function renderExerciseLibrary() {
   const box = document.getElementById('exerciseLibraryList');
@@ -254,11 +266,11 @@ function renderExerciseLibrary() {
     return;
   }
 
-  const query = document.getElementById('exerciseSearch').value.trim().toLowerCase();
-  const pool = query ? state.exercises.filter(e => e.name.toLowerCase().startsWith(query)) : state.exercises;
+  const query = document.getElementById('exerciseSearch').value.trim();
+  const pool = matchExercises(state.exercises, query);
 
   if (!pool.length) {
-    box.innerHTML = `<div class="empty-state">No exercises starting with "${escapeHtml(document.getElementById('exerciseSearch').value.trim())}".</div>`;
+    box.innerHTML = `<div class="empty-state">No exercises matching "${escapeHtml(query)}".</div>`;
     return;
   }
 
@@ -374,16 +386,13 @@ function renderCategoryChips() {
 function updateExerciseSuggestions() {
   const input = document.getElementById('exercisePicker');
   const box = document.getElementById('exerciseSuggestions');
-  const typed = input.value.trim().toLowerCase();
+  const typed = input.value.trim();
   if (!typed) { hideExerciseSuggestions(); return; }
 
   const pool = selectedCategory
     ? state.exercises.filter(e => e.category === selectedCategory)
     : state.exercises;
-  const matches = pool
-    .filter(e => e.name.toLowerCase().startsWith(typed))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .slice(0, 8);
+  const matches = matchExercises(pool, typed).slice(0, 8);
 
   if (!matches.length) { hideExerciseSuggestions(); return; }
 
