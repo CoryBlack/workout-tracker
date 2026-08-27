@@ -1,4 +1,7 @@
-const CACHE = 'workout-shell-v1';
+// Bump this on every deploy that touches a cached file — changing this string changes
+// the byte content of sw.js itself, which is what makes the browser notice there's a
+// new service worker to install (comparing cached shell contents alone doesn't).
+const CACHE = 'workout-shell-v2';
 const SHELL = [
   './',
   './index.html',
@@ -21,6 +24,12 @@ self.addEventListener('activate', event => {
   self.clients.claim();
 });
 
+// Network-first for the app shell: always try to fetch the latest version while online,
+// and only fall back to the cached copy if the network request fails (i.e. offline).
+// This is the opposite of cache-first — it trades a little bit of load time for never
+// showing a stale version while there's a connection, which matters more for a PWA that
+// gets updated occasionally and reopened from an iOS home-screen icon (where "reopen"
+// often resumes a suspended page rather than triggering a real reload).
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   // Never cache GitHub API calls — always go to network so data stays fresh.
@@ -28,12 +37,11 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      const network = fetch(event.request).then(res => {
+    fetch(event.request)
+      .then(res => {
         if (res.ok) caches.open(CACHE).then(c => c.put(event.request, res.clone()));
         return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
+      })
+      .catch(() => caches.match(event.request))
   );
 });
