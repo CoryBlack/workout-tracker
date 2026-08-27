@@ -342,7 +342,7 @@ function startNewWorkout() {
   document.getElementById('exercisePicker').value = '';
   document.getElementById('lastTimeBox').innerHTML = '';
   renderCategoryChips();
-  renderExerciseDatalist();
+  hideExerciseSuggestions();
   renderCurrentExList();
   renderSetsBuilder();
   showView('view-new');
@@ -357,17 +357,54 @@ function renderCategoryChips() {
     chip.addEventListener('click', () => {
       selectedCategory = chip.dataset.cat === selectedCategory ? null : chip.dataset.cat;
       renderCategoryChips();
-      renderExerciseDatalist();
+      updateExerciseSuggestions();
     });
   });
 }
 
-function renderExerciseDatalist() {
-  const dl = document.getElementById('exerciseList');
+// ---------- Predictive exercise suggestions ----------
+function updateExerciseSuggestions() {
+  const input = document.getElementById('exercisePicker');
+  const box = document.getElementById('exerciseSuggestions');
+  const typed = input.value.trim().toLowerCase();
+  if (!typed) { hideExerciseSuggestions(); return; }
+
   const pool = selectedCategory
     ? state.exercises.filter(e => e.category === selectedCategory)
     : state.exercises;
-  dl.innerHTML = pool.map(e => `<option value="${escapeHtml(e.name)}">`).join('');
+  const matches = pool
+    .filter(e => e.name.toLowerCase().startsWith(typed))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, 8);
+
+  if (!matches.length) { hideExerciseSuggestions(); return; }
+
+  box.innerHTML = matches.map(e =>
+    `<div class="suggest-item" data-name="${escapeHtml(e.name)}">${escapeHtml(e.name)}<span class="si-cat">${escapeHtml(e.category)}</span></div>`
+  ).join('');
+  box.hidden = false;
+  box.querySelectorAll('.suggest-item').forEach(item => {
+    // Prevent the input from blurring when the item is tapped, so the click below
+    // still lands with the input's value intact and last-time lookup uses the
+    // correct (fully-typed) name rather than whatever was typed so far.
+    item.addEventListener('mousedown', e => e.preventDefault());
+    item.addEventListener('click', () => selectSuggestedExercise(item.dataset.name));
+  });
+}
+
+function selectSuggestedExercise(name) {
+  const ex = state.exercises.find(e => e.name === name);
+  document.getElementById('exercisePicker').value = name;
+  if (ex) { selectedCategory = ex.category; renderCategoryChips(); }
+  hideExerciseSuggestions();
+  onExercisePicked();
+  document.getElementById('exercisePicker').blur();
+}
+
+function hideExerciseSuggestions() {
+  const box = document.getElementById('exerciseSuggestions');
+  box.hidden = true;
+  box.innerHTML = '';
 }
 
 function renderCurrentExList() {
@@ -439,6 +476,7 @@ function clearExercisePicker() {
   document.getElementById('lastTimeBox').innerHTML = '';
   currentSets = [];
   renderSetsBuilder();
+  hideExerciseSuggestions();
   document.getElementById('exercisePicker').focus();
 }
 
@@ -465,7 +503,7 @@ function addExerciseToWorkout() {
   currentSets = [];
   selectedCategory = null;
   renderCategoryChips();
-  renderExerciseDatalist();
+  hideExerciseSuggestions();
   renderSetsBuilder();
   document.getElementById('lastTimeBox').innerHTML = '';
 }
@@ -615,7 +653,12 @@ function wireEvents() {
 
   document.getElementById('exercisePicker').addEventListener('change', onExercisePicked);
   document.getElementById('exercisePicker').addEventListener('blur', onExercisePicked);
-  attachDatalistAutoBlur('exercisePicker', 'exerciseList');
+  document.getElementById('exercisePicker').addEventListener('input', updateExerciseSuggestions);
+  document.getElementById('exercisePicker').addEventListener('focus', updateExerciseSuggestions);
+  document.addEventListener('click', e => {
+    const wrap = document.getElementById('exercisePickerWrap');
+    if (wrap && !wrap.contains(e.target)) hideExerciseSuggestions();
+  });
   attachDatalistAutoBlur('newWorkoutName', 'workoutNameList');
   document.getElementById('addSetBtn').addEventListener('click', () => { currentSets.push({ reps: '', weight: '' }); renderSetsBuilder(); });
   document.getElementById('addExerciseBtn').addEventListener('click', addExerciseToWorkout);

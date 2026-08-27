@@ -84,10 +84,10 @@
 
     <div class="chip-row" id="categoryChips"></div>
 
-    <div class="field">
+    <div class="field suggest-wrap" id="exercisePickerWrap">
       <label for="exercisePicker">Exercise</label>
-      <input type="text" id="exercisePicker" list="exerciseList" placeholder="Pick or type new exercise…">
-      <datalist id="exerciseList"></datalist>
+      <input type="text" id="exercisePicker" placeholder="Pick or type new exercise…" autocomplete="off">
+      <div class="suggest-list" id="exerciseSuggestions" hidden></div>
     </div>
 
     <div id="lastTimeBox"></div>
