@@ -254,8 +254,16 @@ function renderExerciseLibrary() {
     return;
   }
 
+  const query = document.getElementById('exerciseSearch').value.trim().toLowerCase();
+  const pool = query ? state.exercises.filter(e => e.name.toLowerCase().startsWith(query)) : state.exercises;
+
+  if (!pool.length) {
+    box.innerHTML = `<div class="empty-state">No exercises starting with "${escapeHtml(document.getElementById('exerciseSearch').value.trim())}".</div>`;
+    return;
+  }
+
   const byCat = {};
-  state.exercises.forEach(e => {
+  pool.forEach(e => {
     (byCat[e.category] = byCat[e.category] || []).push(e);
   });
 
@@ -641,6 +649,7 @@ function wireEvents() {
   document.getElementById('backFromDetail').addEventListener('click', () => showView('view-history'));
   document.getElementById('backFromSettings').addEventListener('click', () => { showView('view-history'); });
   document.getElementById('backFromExerciseDetail').addEventListener('click', () => showView('view-exercises'));
+  document.getElementById('exerciseSearch').addEventListener('input', renderExerciseLibrary);
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
