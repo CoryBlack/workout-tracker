@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
   wireEvents();
   renderHistory();
+  setActiveTab('view-history');
   await refreshFromGitHub(true);
 }
 
@@ -243,6 +244,69 @@ function renderHistory() {
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ---------- Exercise library / per-exercise history ----------
+function renderExerciseLibrary() {
+  const box = document.getElementById('exerciseLibraryList');
+  if (!state.exercises.length) {
+    box.innerHTML = `<div class="empty-state">No exercises logged yet.<br>They'll show up here once you add them to a workout.</div>`;
+    return;
+  }
+
+  const byCat = {};
+  state.exercises.forEach(e => {
+    (byCat[e.category] = byCat[e.category] || []).push(e);
+  });
+
+  // categories in their configured order, then any stray categories (e.g. deleted since)
+  const catOrder = [...state.categories, ...Object.keys(byCat).filter(c => !state.categories.includes(c))];
+
+  let html = '';
+  catOrder.forEach(cat => {
+    const list = (byCat[cat] || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    if (!list.length) return;
+    html += `<h3 class="ex-lib-cat">${escapeHtml(cat)}</h3>`;
+    html += list.map(e => {
+      const last = findLastInstance(e.name);
+      const lastText = last ? `Last: ${formatDate(last.date)}` : 'No history yet';
+      return `<div class="current-ex-card exercise-lib-card" data-name="${escapeHtml(e.name)}">
+        <div class="cx-info"><b>${escapeHtml(e.name)}</b><span>${lastText}</span></div>
+        <span class="chev">›</span>
+      </div>`;
+    }).join('');
+  });
+
+  box.innerHTML = html;
+  box.querySelectorAll('.exercise-lib-card').forEach(card => {
+    card.addEventListener('click', () => openExerciseHistory(card.dataset.name));
+  });
+}
+
+function openExerciseHistory(name) {
+  document.getElementById('exerciseDetailTitle').textContent = name;
+
+  const entries = state.workouts
+    .filter(w => w.exercises.some(e => e.name === name))
+    .sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id))
+    .map(w => ({ workout: w, ex: w.exercises.find(e => e.name === name) }));
+
+  const box = document.getElementById('exerciseHistoryContent');
+  if (!entries.length) {
+    box.innerHTML = `<div class="empty-state">No history yet for this exercise.</div>`;
+  } else {
+    box.innerHTML = entries.map(({ workout, ex }) => `
+      <div class="workout-detail" style="margin-bottom:10px;">
+        <div class="wc-top" style="margin-bottom:8px;">
+          <div class="wc-name" style="font-size:15px;">${escapeHtml(workout.name)}</div>
+          <div class="wc-date">${formatDate(workout.date)}</div>
+        </div>
+        ${ex.sets.map((s, i) => `<div class="set-line"><span class="setno">Set ${i + 1}</span><span>${formatSetText(s)}</span></div>`).join('')}
+      </div>
+    `).join('');
+  }
+
+  showView('view-exercise-detail');
 }
 
 // ---------- Detail view ----------
@@ -484,14 +548,32 @@ function exportData() {
 }
 
 // ---------- View switching ----------
+const TOP_LEVEL_VIEWS = ['view-history', 'view-exercises'];
+
 function showView(id) {
-  ['view-history', 'view-detail', 'view-new', 'view-settings'].forEach(v => {
+  ['view-history', 'view-exercises', 'view-exercise-detail', 'view-detail', 'view-new', 'view-settings'].forEach(v => {
     document.getElementById(v).hidden = (v !== id);
   });
-  const titles = { 'view-history': 'Workout Log', 'view-detail': 'Workout', 'view-new': 'New Workout', 'view-settings': 'Settings' };
+  const titles = {
+    'view-history': 'Workout Log',
+    'view-exercises': 'Exercises',
+    'view-exercise-detail': 'Exercise History',
+    'view-detail': 'Workout',
+    'view-new': 'New Workout',
+    'view-settings': 'Settings'
+  };
   document.getElementById('pageTitle').textContent = titles[id];
-  document.getElementById('newWorkoutFab').hidden = (id !== 'view-history');
+  document.getElementById('newWorkoutFab').hidden = !TOP_LEVEL_VIEWS.includes(id);
+  document.getElementById('mainTabs').hidden = !TOP_LEVEL_VIEWS.includes(id);
+  if (TOP_LEVEL_VIEWS.includes(id)) setActiveTab(id);
   window.scrollTo(0, 0);
+}
+
+function setActiveTab(id) {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    const btnView = btn.dataset.tab === 'history' ? 'view-history' : 'view-exercises';
+    btn.classList.toggle('active', btnView === id);
+  });
 }
 
 // Picking a suggestion from a <datalist> fills the value in one jump (unlike typing,
@@ -520,6 +602,14 @@ function wireEvents() {
   document.getElementById('backFromNew').addEventListener('click', () => showView('view-history'));
   document.getElementById('backFromDetail').addEventListener('click', () => showView('view-history'));
   document.getElementById('backFromSettings').addEventListener('click', () => { showView('view-history'); });
+  document.getElementById('backFromExerciseDetail').addEventListener('click', () => showView('view-exercises'));
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.tab === 'history') { renderHistory(); showView('view-history'); }
+      else { renderExerciseLibrary(); showView('view-exercises'); }
+    });
+  });
 
   document.getElementById('settingsBtn').addEventListener('click', openSettings);
 

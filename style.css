@@ -67,6 +67,30 @@ main { padding: 12px 16px 24px; max-width: 560px; margin: 0 auto; }
 
 section[hidden] { display: none !important; }
 
+.tab-row { display: flex; gap: 8px; margin-bottom: 16px; }
+.tab-btn {
+  flex: 1;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.tab-btn.active { background: var(--accent); border-color: var(--accent); color: #0c1712; }
+
+.ex-lib-cat {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin: 18px 0 8px;
+}
+.ex-lib-cat:first-child { margin-top: 4px; }
+.exercise-lib-card { cursor: pointer; }
+.exercise-lib-card .chev { color: var(--text-dim); font-size: 20px; line-height: 1; }
+
 .empty-state {
   text-align: center;
   color: var(--text-dim);
@@ -82,14 +106,14 @@ section[hidden] { display: none !important; }
   padding: 14px 16px;
   margin-bottom: 10px;
 }
-.workout-card .wc-top {
+.wc-top {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
 }
-.workout-card .wc-name { font-size: 17px; font-weight: 700; }
-.workout-card .wc-date { font-size: 13px; color: var(--text-dim); white-space: nowrap; }
+.wc-name { font-size: 17px; font-weight: 700; }
+.wc-date { font-size: 13px; color: var(--text-dim); white-space: nowrap; }
 .workout-card .wc-summary {
   margin-top: 6px;
   font-size: 13.5px;

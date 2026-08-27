@@ -25,9 +25,27 @@
 
 <main>
 
+  <div class="tab-row" id="mainTabs">
+    <button type="button" class="tab-btn" data-tab="history">History</button>
+    <button type="button" class="tab-btn" data-tab="exercises">Exercises</button>
+  </div>
+
   <!-- HISTORY VIEW -->
   <section id="view-history">
     <div id="historyList"></div>
+  </section>
+
+  <!-- EXERCISE LIBRARY VIEW -->
+  <section id="view-exercises" hidden>
+    <div id="exerciseLibraryList"></div>
+  </section>
+
+  <!-- EXERCISE HISTORY VIEW -->
+  <section id="view-exercise-detail" hidden>
+    <button class="btn small" id="backFromExerciseDetail">‹ Back</button>
+    <h2 id="exerciseDetailTitle" style="margin-top:14px;"></h2>
+    <p class="hint" style="margin-bottom:16px;">Newest first</p>
+    <div id="exerciseHistoryContent"></div>
   </section>
 
   <!-- WORKOUT DETAIL VIEW -->
