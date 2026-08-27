@@ -1,0 +1,510 @@
+// ---------- Storage keys ----------
+const LS_DATA = 'workout-data-v1';
+const LS_SHA = 'workout-data-sha';
+const LS_SETTINGS = 'workout-settings-v1';
+const LS_PENDING = 'workout-pending-sync';
+
+const DEFAULT_CATEGORIES = ['Push', 'Pull', 'Legs', 'Skill', 'Other'];
+
+// ---------- State ----------
+let state = loadLocalData();
+let settings = loadSettings();
+let currentWorkout = null; // { name, date, exercises: [...] } while building
+let currentSets = [];      // sets being built for the exercise currently being added
+let selectedCategory = null;
+
+// ---------- Init ----------
+document.addEventListener('DOMContentLoaded', init);
+
+async function init() {
+  wireEvents();
+  renderHistory();
+  await refreshFromGitHub(true);
+}
+
+function loadLocalData() {
+  try {
+    const raw = localStorage.getItem(LS_DATA);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { console.warn('local data parse failed', e); }
+  return { categories: [...DEFAULT_CATEGORIES], exercises: [], workouts: [] };
+}
+
+function saveLocalData() {
+  localStorage.setItem(LS_DATA, JSON.stringify(state));
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(LS_SETTINGS);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { ghUser: '', ghRepo: '', ghBranch: 'main', ghToken: '' };
+}
+
+function saveSettings() {
+  localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
+}
+
+function ghConfigured() {
+  return !!(settings.ghUser && settings.ghRepo && settings.ghToken);
+}
+
+// ---------- GitHub sync ----------
+function ghApiUrl() {
+  const path = 'data.json';
+  return `https://api.github.com/repos/${settings.ghUser}/${settings.ghRepo}/contents/${path}`;
+}
+
+function b64EncodeUnicode(str) {
+  return btoa(unescape(encodeURIComponent(str)));
+}
+function b64DecodeUnicode(str) {
+  return decodeURIComponent(escape(atob(str)));
+}
+
+async function ghFetchRemote() {
+  const branch = settings.ghBranch || 'main';
+  const res = await fetch(`${ghApiUrl()}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`, {
+    headers: {
+      'Authorization': `Bearer ${settings.ghToken}`,
+      'Accept': 'application/vnd.github+json'
+    }
+  });
+  if (res.status === 404) return null; // file doesn't exist yet
+  if (!res.ok) throw new Error(`GitHub GET failed: ${res.status}`);
+  const json = await res.json();
+  const content = JSON.parse(b64DecodeUnicode(json.content.replace(/\n/g, '')));
+  localStorage.setItem(LS_SHA, json.sha);
+  return content;
+}
+
+async function ghPushLocal() {
+  if (!ghConfigured()) return;
+  setSyncStatus('pending', 'Saving…');
+  try {
+    const sha = localStorage.getItem(LS_SHA) || undefined;
+    const body = {
+      message: `Update workout data — ${new Date().toISOString()}`,
+      content: b64EncodeUnicode(JSON.stringify(state, null, 2)),
+      branch: settings.ghBranch || 'main'
+    };
+    if (sha) body.sha = sha;
+    const res = await fetch(ghApiUrl(), {
+      method: 'PUT',
+      headers: {
+        'Authorization': `Bearer ${settings.ghToken}`,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+    if (res.status === 409 || res.status === 422) {
+      // sha mismatch — remote changed since we last read it
+      const remote = await ghFetchRemote();
+      setSyncStatus('error', 'Sync conflict — reloaded latest from GitHub. Please redo your last change.');
+      if (remote) {
+        state = remote;
+        saveLocalData();
+        renderHistory();
+      }
+      localStorage.removeItem(LS_PENDING);
+      return;
+    }
+    if (!res.ok) throw new Error(`GitHub PUT failed: ${res.status}`);
+    const json = await res.json();
+    localStorage.setItem(LS_SHA, json.content.sha);
+    localStorage.removeItem(LS_PENDING);
+    setSyncStatus('ok', 'Synced');
+  } catch (e) {
+    console.warn('push failed', e);
+    localStorage.setItem(LS_PENDING, '1');
+    setSyncStatus('error', 'Offline — will retry');
+  }
+}
+
+async function refreshFromGitHub(initial) {
+  if (!ghConfigured()) {
+    setSyncStatus('pending', 'Not configured');
+    return;
+  }
+  // If we have local edits pending, push those first instead of overwriting them.
+  if (localStorage.getItem(LS_PENDING)) {
+    await ghPushLocal();
+    return;
+  }
+  setSyncStatus('pending', 'Syncing…');
+  try {
+    const remote = await ghFetchRemote();
+    if (remote) {
+      state = remote;
+      saveLocalData();
+      renderHistory();
+      setSyncStatus('ok', 'Synced');
+    } else if (initial) {
+      // No file yet on GitHub — push whatever we have locally to create it.
+      await ghPushLocal();
+    }
+  } catch (e) {
+    console.warn('refresh failed', e);
+    setSyncStatus('error', 'Offline (using cached data)');
+  }
+}
+
+function setSyncStatus(cls, text) {
+  const el = document.getElementById('syncStatus');
+  el.className = cls;
+  document.getElementById('syncStatusText').textContent = text;
+}
+
+async function persist() {
+  saveLocalData();
+  await ghPushLocal();
+}
+
+// ---------- Utilities ----------
+function uuid() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
+
+function todayISO() {
+  const d = new Date();
+  const off = d.getTimezoneOffset();
+  return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
+}
+
+function formatDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function sortedWorkouts() {
+  return [...state.workouts].sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+}
+
+function findLastInstance(exerciseName, beforeWorkoutId) {
+  const matches = state.workouts
+    .filter(w => w.id !== beforeWorkoutId && w.exercises.some(e => e.name === exerciseName))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  if (!matches.length) return null;
+  const w = matches[0];
+  const ex = w.exercises.find(e => e.name === exerciseName);
+  return { date: w.date, sets: ex.sets };
+}
+
+// ---------- Rendering: History ----------
+function renderHistory() {
+  const list = document.getElementById('historyList');
+  const workouts = sortedWorkouts();
+  if (!workouts.length) {
+    list.innerHTML = `<div class="empty-state">No workouts logged yet.<br>Tap "+ New Workout" to start tracking.</div>`;
+    return;
+  }
+  list.innerHTML = workouts.map(w => {
+    const summary = w.exercises.map(e => e.name).join(', ') || 'No exercises';
+    return `<div class="workout-card" data-id="${w.id}">
+      <div class="wc-top">
+        <div class="wc-name">${escapeHtml(w.name)}</div>
+        <div class="wc-date">${formatDate(w.date)}</div>
+      </div>
+      <div class="wc-summary">${escapeHtml(summary)}</div>
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.workout-card').forEach(card => {
+    card.addEventListener('click', () => openDetail(card.dataset.id));
+  });
+
+  // keep the name datalist fresh
+  const names = [...new Set(state.workouts.map(w => w.name))];
+  document.getElementById('workoutNameList').innerHTML =
+    names.map(n => `<option value="${escapeHtml(n)}">`).join('');
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ---------- Detail view ----------
+let openWorkoutId = null;
+
+function openDetail(id) {
+  openWorkoutId = id;
+  const w = state.workouts.find(x => x.id === id);
+  if (!w) return;
+  const el = document.getElementById('detailContent');
+  el.innerHTML = `
+    <h2>${escapeHtml(w.name)}</h2>
+    <p class="hint" style="margin-bottom:16px;">${formatDate(w.date)}</p>
+    <div class="workout-detail">
+      ${w.exercises.map(ex => `
+        <div class="ex-row">
+          <div class="ex-name">${escapeHtml(ex.name)}<span class="ex-cat">${escapeHtml(ex.category)}</span></div>
+          ${ex.sets.map((s, i) => `<div class="set-line"><span class="setno">Set ${i + 1}</span><span>${s.reps} reps @ ${s.weight} lb</span></div>`).join('')}
+        </div>
+      `).join('')}
+    </div>
+  `;
+  showView('view-detail');
+}
+
+// ---------- New workout flow ----------
+function startNewWorkout() {
+  currentWorkout = { id: uuid(), name: '', date: todayISO(), exercises: [] };
+  currentSets = [];
+  selectedCategory = null;
+  document.getElementById('newWorkoutName').value = '';
+  document.getElementById('newWorkoutDate').value = currentWorkout.date;
+  document.getElementById('exercisePicker').value = '';
+  document.getElementById('lastTimeBox').innerHTML = '';
+  renderCategoryChips();
+  renderExerciseDatalist();
+  renderCurrentExList();
+  renderSetsBuilder();
+  showView('view-new');
+}
+
+function renderCategoryChips() {
+  const row = document.getElementById('categoryChips');
+  row.innerHTML = state.categories.map(c =>
+    `<button type="button" class="chip${c === selectedCategory ? ' active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+  ).join('');
+  row.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      selectedCategory = chip.dataset.cat === selectedCategory ? null : chip.dataset.cat;
+      renderCategoryChips();
+      renderExerciseDatalist();
+    });
+  });
+}
+
+function renderExerciseDatalist() {
+  const dl = document.getElementById('exerciseList');
+  const pool = selectedCategory
+    ? state.exercises.filter(e => e.category === selectedCategory)
+    : state.exercises;
+  dl.innerHTML = pool.map(e => `<option value="${escapeHtml(e.name)}">`).join('');
+}
+
+function renderCurrentExList() {
+  const box = document.getElementById('currentExList');
+  if (!currentWorkout.exercises.length) {
+    box.innerHTML = `<p class="hint">None yet — add your first exercise below.</p>`;
+    return;
+  }
+  box.innerHTML = currentWorkout.exercises.map((ex, idx) => `
+    <div class="current-ex-card">
+      <div class="cx-info"><b>${escapeHtml(ex.name)}</b><span>${ex.sets.length} set${ex.sets.length === 1 ? '' : 's'} · ${escapeHtml(ex.category)}</span></div>
+      <button type="button" class="btn small danger" data-idx="${idx}">Remove</button>
+    </div>
+  `).join('');
+  box.querySelectorAll('button[data-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentWorkout.exercises.splice(Number(btn.dataset.idx), 1);
+      renderCurrentExList();
+    });
+  });
+}
+
+function renderSetsBuilder() {
+  const box = document.getElementById('setsBuilder');
+  box.innerHTML = currentSets.map((s, i) => `
+    <div class="set-input-row" data-i="${i}">
+      <span class="setno">#${i + 1}</span>
+      <input type="number" inputmode="numeric" placeholder="reps" class="reps-in" value="${s.reps ?? ''}">
+      <input type="number" inputmode="decimal" placeholder="lb" class="weight-in" value="${s.weight ?? ''}">
+      <button type="button" class="btn small danger rm-set">✕</button>
+    </div>
+  `).join('');
+  box.querySelectorAll('.set-input-row').forEach(row => {
+    const i = Number(row.dataset.i);
+    row.querySelector('.reps-in').addEventListener('input', e => currentSets[i].reps = e.target.value === '' ? '' : Number(e.target.value));
+    row.querySelector('.weight-in').addEventListener('input', e => currentSets[i].weight = e.target.value === '' ? '' : Number(e.target.value));
+    row.querySelector('.rm-set').addEventListener('click', () => {
+      currentSets.splice(i, 1);
+      renderSetsBuilder();
+    });
+  });
+}
+
+function onExercisePicked() {
+  const name = document.getElementById('exercisePicker').value.trim();
+  const box = document.getElementById('lastTimeBox');
+  if (!name) { box.innerHTML = ''; return; }
+
+  const existing = state.exercises.find(e => e.name.toLowerCase() === name.toLowerCase());
+  if (existing && !selectedCategory) selectedCategory = existing.category;
+
+  const last = findLastInstance(existing ? existing.name : name, currentWorkout.id);
+  if (last) {
+    box.innerHTML = `<div class="last-time"><strong>Last time (${formatDate(last.date)}):</strong> ` +
+      last.sets.map(s => `${s.reps}×${s.weight}lb`).join(', ') + `</div>`;
+    if (!currentSets.length) {
+      currentSets = last.sets.map(s => ({ reps: s.reps, weight: s.weight }));
+      renderSetsBuilder();
+    }
+  } else {
+    box.innerHTML = `<div class="last-time">No previous record for this exercise yet.</div>`;
+  }
+}
+
+function addExerciseToWorkout() {
+  const nameInput = document.getElementById('exercisePicker');
+  const name = nameInput.value.trim();
+  if (!name) { alert('Enter or pick an exercise name.'); return; }
+  if (!selectedCategory) { alert('Pick a category for this exercise.'); return; }
+  const cleanSets = currentSets
+    .filter(s => s.reps !== '' && s.weight !== '' && s.reps != null && s.weight != null)
+    .map(s => ({ reps: Number(s.reps), weight: Number(s.weight) }));
+  if (!cleanSets.length) { alert('Add at least one complete set (reps + weight).'); return; }
+
+  // register exercise in library if new
+  if (!state.exercises.some(e => e.name.toLowerCase() === name.toLowerCase())) {
+    state.exercises.push({ name, category: selectedCategory });
+  }
+
+  currentWorkout.exercises.push({ name, category: selectedCategory, sets: cleanSets });
+  renderCurrentExList();
+
+  // reset picker for next exercise
+  nameInput.value = '';
+  currentSets = [];
+  selectedCategory = null;
+  renderCategoryChips();
+  renderExerciseDatalist();
+  renderSetsBuilder();
+  document.getElementById('lastTimeBox').innerHTML = '';
+}
+
+async function finishWorkout() {
+  const name = document.getElementById('newWorkoutName').value.trim();
+  const date = document.getElementById('newWorkoutDate').value || todayISO();
+  if (!name) { alert('Give the workout a name.'); return; }
+  if (!currentWorkout.exercises.length) { alert('Add at least one exercise before saving.'); return; }
+
+  currentWorkout.name = name;
+  currentWorkout.date = date;
+  state.workouts.push(currentWorkout);
+  saveLocalData();
+  renderHistory();
+  showView('view-history');
+  await persist();
+}
+
+// ---------- Settings view ----------
+function openSettings() {
+  document.getElementById('ghUser').value = settings.ghUser || '';
+  document.getElementById('ghRepo').value = settings.ghRepo || '';
+  document.getElementById('ghBranch').value = settings.ghBranch || 'main';
+  document.getElementById('ghToken').value = settings.ghToken || '';
+  document.getElementById('settingsStatus').textContent = '';
+  renderCategoryManager();
+  showView('view-settings');
+}
+
+function renderCategoryManager() {
+  const box = document.getElementById('categoryManager');
+  box.innerHTML = state.categories.map((c, i) => `
+    <div class="current-ex-card">
+      <div class="cx-info"><b>${escapeHtml(c)}</b></div>
+      <button type="button" class="btn small danger" data-i="${i}">Remove</button>
+    </div>
+  `).join('');
+  box.querySelectorAll('button[data-i]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      state.categories.splice(Number(btn.dataset.i), 1);
+      renderCategoryManager();
+      await persist();
+    });
+  });
+}
+
+async function addCategory() {
+  const input = document.getElementById('newCategoryInput');
+  const val = input.value.trim();
+  if (!val) return;
+  if (state.categories.some(c => c.toLowerCase() === val.toLowerCase())) { input.value = ''; return; }
+  state.categories.push(val);
+  input.value = '';
+  renderCategoryManager();
+  await persist();
+}
+
+async function saveSettingsFromForm() {
+  settings.ghUser = document.getElementById('ghUser').value.trim();
+  settings.ghRepo = document.getElementById('ghRepo').value.trim();
+  settings.ghBranch = document.getElementById('ghBranch').value.trim() || 'main';
+  settings.ghToken = document.getElementById('ghToken').value.trim();
+  saveSettings();
+  document.getElementById('settingsStatus').textContent = 'Saved. Syncing…';
+  localStorage.removeItem(LS_SHA);
+  await refreshFromGitHub(true);
+  document.getElementById('settingsStatus').textContent = 'Saved.';
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `workout-data-${todayISO()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// ---------- View switching ----------
+function showView(id) {
+  ['view-history', 'view-detail', 'view-new', 'view-settings'].forEach(v => {
+    document.getElementById(v).hidden = (v !== id);
+  });
+  const titles = { 'view-history': 'Workout Log', 'view-detail': 'Workout', 'view-new': 'New Workout', 'view-settings': 'Settings' };
+  document.getElementById('pageTitle').textContent = titles[id];
+  document.getElementById('newWorkoutFab').hidden = (id !== 'view-history');
+  window.scrollTo(0, 0);
+}
+
+// ---------- Wire events ----------
+function wireEvents() {
+  document.getElementById('newWorkoutFab').addEventListener('click', startNewWorkout);
+  document.getElementById('backFromNew').addEventListener('click', () => showView('view-history'));
+  document.getElementById('backFromDetail').addEventListener('click', () => showView('view-history'));
+  document.getElementById('backFromSettings').addEventListener('click', () => { showView('view-history'); });
+
+  document.getElementById('settingsBtn').addEventListener('click', openSettings);
+
+  document.getElementById('exercisePicker').addEventListener('change', onExercisePicked);
+  document.getElementById('exercisePicker').addEventListener('blur', onExercisePicked);
+  document.getElementById('addSetBtn').addEventListener('click', () => { currentSets.push({ reps: '', weight: '' }); renderSetsBuilder(); });
+  document.getElementById('addExerciseBtn').addEventListener('click', addExerciseToWorkout);
+  document.getElementById('finishWorkoutBtn').addEventListener('click', finishWorkout);
+
+  document.getElementById('deleteWorkoutBtn').addEventListener('click', async () => {
+    if (!confirm('Delete this workout? This cannot be undone.')) return;
+    state.workouts = state.workouts.filter(w => w.id !== openWorkoutId);
+    saveLocalData();
+    renderHistory();
+    showView('view-history');
+    await persist();
+  });
+
+  document.getElementById('saveSettingsBtn').addEventListener('click', saveSettingsFromForm);
+  document.getElementById('syncNowBtn').addEventListener('click', () => refreshFromGitHub(false));
+  document.getElementById('addCategoryBtn').addEventListener('click', addCategory);
+  document.getElementById('exportBtn').addEventListener('click', exportData);
+
+  window.addEventListener('online', () => { if (localStorage.getItem(LS_PENDING)) ghPushLocal(); });
+}
+
+// ---------- Service worker ----------
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}

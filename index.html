@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Workout Log</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Workout">
+<meta name="theme-color" content="#14141e">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1 id="pageTitle">Workout Log</h1>
+  <div class="top-actions">
+    <div id="syncStatus"><span class="dot"></span><span id="syncStatusText">—</span></div>
+    <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙︎</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- HISTORY VIEW -->
+  <section id="view-history">
+    <div id="historyList"></div>
+  </section>
+
+  <!-- WORKOUT DETAIL VIEW -->
+  <section id="view-detail" hidden>
+    <button class="btn small" id="backFromDetail">‹ Back</button>
+    <div id="detailContent" style="margin-top:12px;"></div>
+    <div class="btn-row">
+      <button class="btn danger" id="deleteWorkoutBtn">Delete Workout</button>
+    </div>
+  </section>
+
+  <!-- NEW WORKOUT VIEW -->
+  <section id="view-new" hidden>
+    <button class="btn small" id="backFromNew">‹ Cancel</button>
+
+    <div class="field" style="margin-top:14px;">
+      <label for="newWorkoutName">Workout name</label>
+      <input type="text" id="newWorkoutName" list="workoutNameList" placeholder="e.g. Push Day">
+      <datalist id="workoutNameList"></datalist>
+    </div>
+    <div class="field">
+      <label for="newWorkoutDate">Date</label>
+      <input type="date" id="newWorkoutDate">
+    </div>
+
+    <div class="divider"></div>
+
+    <h3 style="font-size:14px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.03em;">Exercises added</h3>
+    <div class="current-ex-list" id="currentExList">
+      <p class="hint">None yet — add your first exercise below.</p>
+    </div>
+
+    <div class="divider"></div>
+
+    <h3 style="font-size:14px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.03em;">Add an exercise</h3>
+
+    <div class="chip-row" id="categoryChips"></div>
+
+    <div class="field">
+      <label for="exercisePicker">Exercise</label>
+      <input type="text" id="exercisePicker" list="exerciseList" placeholder="Pick or type new exercise…">
+      <datalist id="exerciseList"></datalist>
+    </div>
+
+    <div id="lastTimeBox"></div>
+
+    <div id="setsBuilder"></div>
+    <button class="btn small" id="addSetBtn">+ Add Set</button>
+
+    <div class="btn-row" style="margin-top:16px;">
+      <button class="btn primary block" id="addExerciseBtn">Add Exercise to Workout</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <button class="btn primary block" id="finishWorkoutBtn">Finish &amp; Save Workout</button>
+  </section>
+
+  <!-- SETTINGS VIEW -->
+  <section id="view-settings" hidden>
+    <button class="btn small" id="backFromSettings">‹ Back</button>
+
+    <div class="settings-block" style="margin-top:16px;">
+      <h3>GitHub Sync</h3>
+      <div class="field">
+        <label for="ghUser">GitHub username</label>
+        <input type="text" id="ghUser" placeholder="e.g. crblk99">
+      </div>
+      <div class="field">
+        <label for="ghRepo">Data repo name</label>
+        <input type="text" id="ghRepo" placeholder="e.g. workout-data">
+      </div>
+      <div class="field">
+        <label for="ghBranch">Branch</label>
+        <input type="text" id="ghBranch" placeholder="main">
+      </div>
+      <div class="field">
+        <label for="ghToken">Personal access token</label>
+        <input type="text" id="ghToken" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <p class="hint">Fine-grained token, scoped only to the data repo above, with Contents: Read and write permission. Stored only in this browser — never sent anywhere but api.github.com.</p>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="saveSettingsBtn">Save</button>
+        <button class="btn" id="syncNowBtn">Sync Now</button>
+      </div>
+      <p class="hint" id="settingsStatus"></p>
+    </div>
+
+    <div class="settings-block">
+      <h3>Categories</h3>
+      <div id="categoryManager"></div>
+      <div class="field" style="margin-top:10px;">
+        <input type="text" id="newCategoryInput" placeholder="New category name">
+      </div>
+      <button class="btn small" id="addCategoryBtn">+ Add Category</button>
+    </div>
+
+    <div class="settings-block">
+      <h3>Backup</h3>
+      <button class="btn block" id="exportBtn">Export JSON</button>
+      <p class="hint">Downloads a copy of all your data as a file, as a manual safety net.</p>
+    </div>
+  </section>
+
+</main>
+
+<button class="fab" id="newWorkoutFab">+ New Workout</button>
+
+<script src="app.js"></script>
+</body>
+</html>
