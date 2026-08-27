@@ -191,6 +191,13 @@ function formatDate(iso) {
   return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+// Short form used as the default workout name when none is given, e.g. "Aug 26, 2026".
+function formatDateShort(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 function sortedWorkouts() {
   return [...state.workouts].sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
 }
@@ -325,34 +332,19 @@ function renderSetsBuilder() {
     <div class="set-input-row" data-i="${i}">
       <span class="setno">#${i + 1}</span>
       <input type="number" inputmode="numeric" placeholder="reps" class="reps-in" value="${s.reps ?? ''}">
-      <div class="weight-wrap">
-        <input type="text" inputmode="decimal" placeholder="lb (optional)" class="weight-in" data-mode="decimal" value="${escapeHtml((s.weight ?? '').toString())}">
-        <button type="button" class="kb-toggle" title="Switch keyboard">ABC</button>
-      </div>
+      <input type="text" placeholder="lb (optional)" class="weight-in" value="${escapeHtml((s.weight ?? '').toString())}">
       <button type="button" class="btn small danger rm-set">✕</button>
     </div>
   `).join('');
   box.querySelectorAll('.set-input-row').forEach(row => {
     const i = Number(row.dataset.i);
     row.querySelector('.reps-in').addEventListener('input', e => currentSets[i].reps = e.target.value === '' ? '' : Number(e.target.value));
-    const weightIn = row.querySelector('.weight-in');
-    weightIn.addEventListener('input', e => currentSets[i].weight = e.target.value);
-    row.querySelector('.kb-toggle').addEventListener('click', () => toggleWeightKeyboard(weightIn));
+    row.querySelector('.weight-in').addEventListener('input', e => currentSets[i].weight = e.target.value);
     row.querySelector('.rm-set').addEventListener('click', () => {
       currentSets.splice(i, 1);
       renderSetsBuilder();
     });
   });
-}
-
-function toggleWeightKeyboard(inputEl) {
-  const newMode = inputEl.dataset.mode === 'text' ? 'decimal' : 'text';
-  inputEl.blur();
-  inputEl.setAttribute('inputmode', newMode);
-  inputEl.dataset.mode = newMode;
-  const btn = inputEl.parentElement.querySelector('.kb-toggle');
-  btn.textContent = newMode === 'text' ? '123' : 'ABC'; // label = what tapping again gives you
-  setTimeout(() => inputEl.focus(), 30);
 }
 
 function onExercisePicked() {
@@ -407,10 +399,9 @@ function addExerciseToWorkout() {
 async function finishWorkout() {
   const name = document.getElementById('newWorkoutName').value.trim();
   const date = document.getElementById('newWorkoutDate').value || todayISO();
-  if (!name) { alert('Give the workout a name.'); return; }
   if (!currentWorkout.exercises.length) { alert('Add at least one exercise before saving.'); return; }
 
-  currentWorkout.name = name;
+  currentWorkout.name = name || formatDateShort(date);
   currentWorkout.date = date;
   state.workouts.push(currentWorkout);
   saveLocalData();
@@ -493,6 +484,26 @@ function showView(id) {
   window.scrollTo(0, 0);
 }
 
+// Picking a suggestion from a <datalist> fills the value in one jump (unlike typing,
+// which changes it one character at a time) but iOS still leaves the field focused and
+// the keyboard up. Detect that jump and blur the field so the keyboard closes on its own.
+function attachDatalistAutoBlur(inputId, datalistId) {
+  const input = document.getElementById(inputId);
+  const datalist = document.getElementById(datalistId);
+  let lastLen = input.value.length;
+  input.addEventListener('focus', () => { lastLen = input.value.length; });
+  input.addEventListener('input', () => {
+    const val = input.value;
+    const jumped = val.length - lastLen > 1;
+    lastLen = val.length;
+    if (!jumped) return;
+    const opts = Array.from(datalist.options).map(o => o.value);
+    if (opts.includes(val)) {
+      requestAnimationFrame(() => input.blur());
+    }
+  });
+}
+
 // ---------- Wire events ----------
 function wireEvents() {
   document.getElementById('newWorkoutFab').addEventListener('click', startNewWorkout);
@@ -504,6 +515,8 @@ function wireEvents() {
 
   document.getElementById('exercisePicker').addEventListener('change', onExercisePicked);
   document.getElementById('exercisePicker').addEventListener('blur', onExercisePicked);
+  attachDatalistAutoBlur('exercisePicker', 'exerciseList');
+  attachDatalistAutoBlur('newWorkoutName', 'workoutNameList');
   document.getElementById('addSetBtn').addEventListener('click', () => { currentSets.push({ reps: '', weight: '' }); renderSetsBuilder(); });
   document.getElementById('addExerciseBtn').addEventListener('click', addExerciseToWorkout);
   document.getElementById('finishWorkoutBtn').addEventListener('click', finishWorkout);
