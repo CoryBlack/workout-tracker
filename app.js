@@ -246,16 +246,31 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// Matches anywhere in the name (not just the start), ranked so earlier matches —
-// prefix matches especially — sort above a match buried later in the name.
+// Matches anywhere in the name (not just the start), ranked by how recently you last
+// did each exercise — most recently performed first. Exercises never logged sort last,
+// alphabetically among themselves.
 function matchExercises(pool, query) {
   const q = query.trim().toLowerCase();
   if (!q) return pool.slice();
-  return pool
-    .map(e => ({ e, i: e.name.toLowerCase().indexOf(q) }))
-    .filter(m => m.i !== -1)
-    .sort((a, b) => a.i - b.i || a.e.name.localeCompare(b.e.name))
-    .map(m => m.e);
+
+  const filtered = pool.filter(e => e.name.toLowerCase().includes(q));
+
+  const lastDates = new Map();
+  filtered.forEach(e => {
+    if (!lastDates.has(e.name)) {
+      const last = findLastInstance(e.name);
+      lastDates.set(e.name, last ? last.date : null);
+    }
+  });
+
+  return filtered.sort((a, b) => {
+    const da = lastDates.get(a.name);
+    const db = lastDates.get(b.name);
+    if (da && db) return db.localeCompare(da);
+    if (da) return -1;
+    if (db) return 1;
+    return a.name.localeCompare(b.name);
+  });
 }
 
 // ---------- Exercise library / per-exercise history ----------
@@ -284,7 +299,10 @@ function renderExerciseLibrary() {
 
   let html = '';
   catOrder.forEach(cat => {
-    const list = (byCat[cat] || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    // With an active search, keep matchExercises' recency ordering; browsing
+    // unfiltered still lists alphabetically.
+    const list = (byCat[cat] || []).slice();
+    if (!query) list.sort((a, b) => a.name.localeCompare(b.name));
     if (!list.length) return;
     html += `<h3 class="ex-lib-cat">${escapeHtml(cat)}</h3>`;
     html += list.map(e => {
