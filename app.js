@@ -177,6 +177,14 @@ function todayISO() {
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
 }
 
+function formatSetText(s) {
+  const repsText = `${s.reps} rep${s.reps === 1 ? '' : 's'}`;
+  const w = (s.weight ?? '').toString().trim();
+  if (!w) return repsText;
+  const isNumeric = /^-?\d+(\.\d+)?$/.test(w);
+  return `${repsText} @ ${w}${isNumeric ? ' lb' : ''}`;
+}
+
 function formatDate(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
@@ -245,7 +253,7 @@ function openDetail(id) {
       ${w.exercises.map(ex => `
         <div class="ex-row">
           <div class="ex-name">${escapeHtml(ex.name)}<span class="ex-cat">${escapeHtml(ex.category)}</span></div>
-          ${ex.sets.map((s, i) => `<div class="set-line"><span class="setno">Set ${i + 1}</span><span>${s.reps} reps @ ${s.weight} lb</span></div>`).join('')}
+          ${ex.sets.map((s, i) => `<div class="set-line"><span class="setno">Set ${i + 1}</span><span>${formatSetText(s)}</span></div>`).join('')}
         </div>
       `).join('')}
     </div>
@@ -317,19 +325,34 @@ function renderSetsBuilder() {
     <div class="set-input-row" data-i="${i}">
       <span class="setno">#${i + 1}</span>
       <input type="number" inputmode="numeric" placeholder="reps" class="reps-in" value="${s.reps ?? ''}">
-      <input type="number" inputmode="decimal" placeholder="lb" class="weight-in" value="${s.weight ?? ''}">
+      <div class="weight-wrap">
+        <input type="text" inputmode="decimal" placeholder="lb (optional)" class="weight-in" data-mode="decimal" value="${escapeHtml((s.weight ?? '').toString())}">
+        <button type="button" class="kb-toggle" title="Switch keyboard">ABC</button>
+      </div>
       <button type="button" class="btn small danger rm-set">✕</button>
     </div>
   `).join('');
   box.querySelectorAll('.set-input-row').forEach(row => {
     const i = Number(row.dataset.i);
     row.querySelector('.reps-in').addEventListener('input', e => currentSets[i].reps = e.target.value === '' ? '' : Number(e.target.value));
-    row.querySelector('.weight-in').addEventListener('input', e => currentSets[i].weight = e.target.value === '' ? '' : Number(e.target.value));
+    const weightIn = row.querySelector('.weight-in');
+    weightIn.addEventListener('input', e => currentSets[i].weight = e.target.value);
+    row.querySelector('.kb-toggle').addEventListener('click', () => toggleWeightKeyboard(weightIn));
     row.querySelector('.rm-set').addEventListener('click', () => {
       currentSets.splice(i, 1);
       renderSetsBuilder();
     });
   });
+}
+
+function toggleWeightKeyboard(inputEl) {
+  const newMode = inputEl.dataset.mode === 'text' ? 'decimal' : 'text';
+  inputEl.blur();
+  inputEl.setAttribute('inputmode', newMode);
+  inputEl.dataset.mode = newMode;
+  const btn = inputEl.parentElement.querySelector('.kb-toggle');
+  btn.textContent = newMode === 'text' ? '123' : 'ABC'; // label = what tapping again gives you
+  setTimeout(() => inputEl.focus(), 30);
 }
 
 function onExercisePicked() {
@@ -343,7 +366,7 @@ function onExercisePicked() {
   const last = findLastInstance(existing ? existing.name : name, currentWorkout.id);
   if (last) {
     box.innerHTML = `<div class="last-time"><strong>Last time (${formatDate(last.date)}):</strong> ` +
-      last.sets.map(s => `${s.reps}×${s.weight}lb`).join(', ') + `</div>`;
+      last.sets.map(s => formatSetText(s)).join(', ') + `</div>`;
     if (!currentSets.length) {
       currentSets = last.sets.map(s => ({ reps: s.reps, weight: s.weight }));
       renderSetsBuilder();
@@ -359,9 +382,9 @@ function addExerciseToWorkout() {
   if (!name) { alert('Enter or pick an exercise name.'); return; }
   if (!selectedCategory) { alert('Pick a category for this exercise.'); return; }
   const cleanSets = currentSets
-    .filter(s => s.reps !== '' && s.weight !== '' && s.reps != null && s.weight != null)
-    .map(s => ({ reps: Number(s.reps), weight: Number(s.weight) }));
-  if (!cleanSets.length) { alert('Add at least one complete set (reps + weight).'); return; }
+    .filter(s => s.reps !== '' && s.reps != null)
+    .map(s => ({ reps: Number(s.reps), weight: (s.weight ?? '').toString().trim() }));
+  if (!cleanSets.length) { alert('Add at least one set with a rep count.'); return; }
 
   // register exercise in library if new
   if (!state.exercises.some(e => e.name.toLowerCase() === name.toLowerCase())) {
