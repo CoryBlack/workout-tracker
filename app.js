@@ -3,6 +3,7 @@ const LS_DATA = 'workout-data-v1';
 const LS_SHA = 'workout-data-sha';
 const LS_SETTINGS = 'workout-settings-v1';
 const LS_PENDING = 'workout-pending-sync';
+const LS_DRAFT = 'workout-draft-v1'; // in-progress workout, saved after every edit so it survives a tab switch or the app getting reloaded/killed mid-workout
 
 const DEFAULT_CATEGORIES = ['Push', 'Pull', 'Legs', 'Skill', 'Other'];
 
@@ -12,6 +13,7 @@ let settings = loadSettings();
 let currentWorkout = null; // { name, date, exercises: [...] } while building
 let currentSets = [];      // sets being built for the exercise currently being added
 let selectedCategory = null;
+let draftPendingExerciseName = ''; // exercise name typed-but-not-added-yet, restored from a loaded draft
 
 // ---------- Init ----------
 document.addEventListener('DOMContentLoaded', init);
@@ -19,8 +21,56 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
   wireEvents();
   renderHistory();
-  setActiveTab('view-history');
+  loadDraft();
+  updateWorkoutTabLabel();
+  if (currentWorkout) {
+    // A workout was in progress when the app last closed/reloaded — reopen right
+    // where things were left instead of losing it.
+    resumeWorkoutView();
+    showView('view-new');
+  } else {
+    setActiveTab('view-history');
+  }
   await refreshFromGitHub(true);
+}
+
+// ---------- In-progress workout draft (persisted so it survives tab switches / reloads) ----------
+function saveDraft() {
+  if (!currentWorkout) { localStorage.removeItem(LS_DRAFT); return; }
+  const draft = {
+    id: currentWorkout.id,
+    name: document.getElementById('newWorkoutName').value,
+    date: document.getElementById('newWorkoutDate').value || currentWorkout.date,
+    exercises: currentWorkout.exercises,
+    pendingSets: currentSets,
+    pendingCategory: selectedCategory,
+    pendingExerciseName: document.getElementById('exercisePicker').value
+  };
+  localStorage.setItem(LS_DRAFT, JSON.stringify(draft));
+}
+
+function loadDraft() {
+  try {
+    const raw = localStorage.getItem(LS_DRAFT);
+    if (!raw) return;
+    const draft = JSON.parse(raw);
+    if (!draft || !draft.id) return;
+    currentWorkout = { id: draft.id, name: draft.name || '', date: draft.date || todayISO(), exercises: draft.exercises || [] };
+    currentSets = draft.pendingSets || [];
+    selectedCategory = draft.pendingCategory || null;
+    draftPendingExerciseName = draft.pendingExerciseName || '';
+  } catch (e) { console.warn('draft parse failed', e); }
+}
+
+function clearDraft() {
+  localStorage.removeItem(LS_DRAFT);
+}
+
+function updateWorkoutTabLabel() {
+  const btn = document.getElementById('workoutTabBtn');
+  if (!btn) return;
+  btn.textContent = currentWorkout ? 'Workout' : '+ Workout';
+  btn.classList.toggle('has-draft', !!currentWorkout);
 }
 
 function loadLocalData() {
@@ -218,7 +268,7 @@ function renderHistory() {
   const list = document.getElementById('historyList');
   const workouts = sortedWorkouts();
   if (!workouts.length) {
-    list.innerHTML = `<div class="empty-state">No workouts logged yet.<br>Tap "+ New Workout" to start tracking.</div>`;
+    list.innerHTML = `<div class="empty-state">No workouts logged yet.<br>Tap "+ Workout" to start tracking.</div>`;
     return;
   }
   list.innerHTML = workouts.map(w => {
@@ -375,15 +425,39 @@ function startNewWorkout() {
   currentWorkout = { id: uuid(), name: '', date: todayISO(), exercises: [] };
   currentSets = [];
   selectedCategory = null;
-  document.getElementById('newWorkoutName').value = '';
-  document.getElementById('newWorkoutDate').value = currentWorkout.date;
-  document.getElementById('exercisePicker').value = '';
-  document.getElementById('lastTimeBox').innerHTML = '';
+  draftPendingExerciseName = '';
+  resumeWorkoutView();
+  showView('view-new');
+  saveDraft();
+}
+
+// Populates the New Workout view's DOM from currentWorkout/currentSets/selectedCategory —
+// used both when starting a fresh workout and when switching back to (or reloading into)
+// one already in progress, so nothing about it gets reset in the process.
+function resumeWorkoutView() {
+  document.getElementById('newWorkoutName').value = currentWorkout.name || '';
+  document.getElementById('newWorkoutDate').value = currentWorkout.date || todayISO();
+  document.getElementById('exercisePicker').value = draftPendingExerciseName || '';
   renderCategoryChips();
   hideExerciseSuggestions();
   renderCurrentExList();
   renderSetsBuilder();
-  showView('view-new');
+  if (draftPendingExerciseName.trim()) onExercisePicked();
+  else document.getElementById('lastTimeBox').innerHTML = '';
+  updateWorkoutTabLabel();
+}
+
+function discardWorkout() {
+  if (!currentWorkout) return;
+  if (!confirm('Discard this in-progress workout? This cannot be undone.')) return;
+  currentWorkout = null;
+  currentSets = [];
+  selectedCategory = null;
+  draftPendingExerciseName = '';
+  clearDraft();
+  updateWorkoutTabLabel();
+  renderHistory();
+  showView('view-history');
 }
 
 function renderCategoryChips() {
@@ -396,6 +470,7 @@ function renderCategoryChips() {
       selectedCategory = chip.dataset.cat === selectedCategory ? null : chip.dataset.cat;
       renderCategoryChips();
       updateExerciseSuggestions();
+      if (currentWorkout) saveDraft();
     });
   });
 }
@@ -433,6 +508,7 @@ function selectSuggestedExercise(name) {
   if (ex) { selectedCategory = ex.category; renderCategoryChips(); }
   hideExerciseSuggestions();
   onExercisePicked();
+  if (currentWorkout) saveDraft();
   document.getElementById('exercisePicker').blur();
 }
 
@@ -458,6 +534,7 @@ function renderCurrentExList() {
     btn.addEventListener('click', () => {
       currentWorkout.exercises.splice(Number(btn.dataset.idx), 1);
       renderCurrentExList();
+      saveDraft();
     });
   });
 }
@@ -474,11 +551,12 @@ function renderSetsBuilder() {
   `).join('');
   box.querySelectorAll('.set-input-row').forEach(row => {
     const i = Number(row.dataset.i);
-    row.querySelector('.reps-in').addEventListener('input', e => currentSets[i].reps = e.target.value === '' ? '' : Number(e.target.value));
-    row.querySelector('.weight-in').addEventListener('input', e => currentSets[i].weight = e.target.value);
+    row.querySelector('.reps-in').addEventListener('input', e => { currentSets[i].reps = e.target.value === '' ? '' : Number(e.target.value); saveDraft(); });
+    row.querySelector('.weight-in').addEventListener('input', e => { currentSets[i].weight = e.target.value; saveDraft(); });
     row.querySelector('.rm-set').addEventListener('click', () => {
       currentSets.splice(i, 1);
       renderSetsBuilder();
+      saveDraft();
     });
   });
 }
@@ -504,6 +582,7 @@ function onExercisePicked() {
     box.innerHTML = `<div class="last-time-row"><div class="last-time">No previous record for this exercise yet.</div>${clearBtn}</div>`;
   }
   document.getElementById('clearExercisePickBtn').addEventListener('click', clearExercisePicker);
+  saveDraft();
 }
 
 function clearExercisePicker() {
@@ -513,6 +592,7 @@ function clearExercisePicker() {
   renderSetsBuilder();
   hideExerciseSuggestions();
   document.getElementById('exercisePicker').focus();
+  saveDraft();
 }
 
 function addExerciseToWorkout() {
@@ -541,6 +621,7 @@ function addExerciseToWorkout() {
   hideExerciseSuggestions();
   renderSetsBuilder();
   document.getElementById('lastTimeBox').innerHTML = '';
+  saveDraft();
 }
 
 async function finishWorkout() {
@@ -552,6 +633,14 @@ async function finishWorkout() {
   currentWorkout.date = date;
   state.workouts.push(currentWorkout);
   saveLocalData();
+
+  currentWorkout = null;
+  currentSets = [];
+  selectedCategory = null;
+  draftPendingExerciseName = '';
+  clearDraft();
+  updateWorkoutTabLabel();
+
   renderHistory();
   showView('view-history');
   await persist();
@@ -621,7 +710,11 @@ function exportData() {
 }
 
 // ---------- View switching ----------
-const TOP_LEVEL_VIEWS = ['view-history', 'view-exercises'];
+// All three are reachable via the tab row at any time — including view-new, so
+// switching to History or Exercises to check past work never tears down whatever
+// workout is currently being built. It's just sitting there, tab away and back.
+const TOP_LEVEL_VIEWS = ['view-history', 'view-exercises', 'view-new'];
+const VIEW_TO_TAB = { 'view-history': 'history', 'view-exercises': 'exercises', 'view-new': 'workout' };
 
 function showView(id) {
   ['view-history', 'view-exercises', 'view-exercise-detail', 'view-detail', 'view-new', 'view-settings'].forEach(v => {
@@ -636,16 +729,15 @@ function showView(id) {
     'view-settings': 'Settings'
   };
   document.getElementById('pageTitle').textContent = titles[id];
-  document.getElementById('newWorkoutFab').hidden = !TOP_LEVEL_VIEWS.includes(id);
   document.getElementById('mainTabs').hidden = !TOP_LEVEL_VIEWS.includes(id);
   if (TOP_LEVEL_VIEWS.includes(id)) setActiveTab(id);
   window.scrollTo(0, 0);
 }
 
 function setActiveTab(id) {
+  const tab = VIEW_TO_TAB[id];
   document.querySelectorAll('.tab-btn').forEach(btn => {
-    const btnView = btn.dataset.tab === 'history' ? 'view-history' : 'view-exercises';
-    btn.classList.toggle('active', btnView === id);
+    btn.classList.toggle('active', btn.dataset.tab === tab);
   });
 }
 
@@ -671,17 +763,23 @@ function attachDatalistAutoBlur(inputId, datalistId) {
 
 // ---------- Wire events ----------
 function wireEvents() {
-  document.getElementById('newWorkoutFab').addEventListener('click', startNewWorkout);
-  document.getElementById('backFromNew').addEventListener('click', () => showView('view-history'));
   document.getElementById('backFromDetail').addEventListener('click', () => showView('view-history'));
   document.getElementById('backFromSettings').addEventListener('click', () => { showView('view-history'); });
   document.getElementById('backFromExerciseDetail').addEventListener('click', () => showView('view-exercises'));
   document.getElementById('exerciseSearch').addEventListener('input', renderExerciseLibrary);
+  document.getElementById('discardWorkoutBtn').addEventListener('click', discardWorkout);
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       if (btn.dataset.tab === 'history') { renderHistory(); showView('view-history'); }
-      else { renderExerciseLibrary(); showView('view-exercises'); }
+      else if (btn.dataset.tab === 'exercises') { renderExerciseLibrary(); showView('view-exercises'); }
+      else {
+        // Workout tab: resume the in-progress draft if there is one, otherwise start fresh.
+        // Either way nothing about a workout already being built gets reset here.
+        if (!currentWorkout) startNewWorkout();
+        else resumeWorkoutView();
+        showView('view-new');
+      }
     });
   });
 
@@ -689,14 +787,16 @@ function wireEvents() {
 
   document.getElementById('exercisePicker').addEventListener('change', onExercisePicked);
   document.getElementById('exercisePicker').addEventListener('blur', onExercisePicked);
-  document.getElementById('exercisePicker').addEventListener('input', updateExerciseSuggestions);
+  document.getElementById('exercisePicker').addEventListener('input', () => { updateExerciseSuggestions(); if (currentWorkout) saveDraft(); });
   document.getElementById('exercisePicker').addEventListener('focus', updateExerciseSuggestions);
   document.addEventListener('click', e => {
     const wrap = document.getElementById('exercisePickerWrap');
     if (wrap && !wrap.contains(e.target)) hideExerciseSuggestions();
   });
   attachDatalistAutoBlur('newWorkoutName', 'workoutNameList');
-  document.getElementById('addSetBtn').addEventListener('click', () => { currentSets.push({ reps: '', weight: '' }); renderSetsBuilder(); });
+  document.getElementById('newWorkoutName').addEventListener('input', () => { if (currentWorkout) saveDraft(); });
+  document.getElementById('newWorkoutDate').addEventListener('input', () => { if (currentWorkout) saveDraft(); });
+  document.getElementById('addSetBtn').addEventListener('click', () => { currentSets.push({ reps: '', weight: '' }); renderSetsBuilder(); saveDraft(); });
   document.getElementById('addExerciseBtn').addEventListener('click', addExerciseToWorkout);
   document.getElementById('finishWorkoutBtn').addEventListener('click', finishWorkout);
 

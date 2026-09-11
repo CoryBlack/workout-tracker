@@ -1,7 +1,7 @@
 // Bump this on every deploy that touches a cached file — changing this string changes
 // the byte content of sw.js itself, which is what makes the browser notice there's a
 // new service worker to install (comparing cached shell contents alone doesn't).
-const CACHE = 'workout-shell-v7';
+const CACHE = 'workout-shell-v8';
 const SHELL = [
   './',
   './index.html',

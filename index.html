@@ -28,6 +28,7 @@
   <div class="tab-row" id="mainTabs">
     <button type="button" class="tab-btn" data-tab="history">History</button>
     <button type="button" class="tab-btn" data-tab="exercises">Exercises</button>
+    <button type="button" class="tab-btn" data-tab="workout" id="workoutTabBtn">+ Workout</button>
   </div>
 
   <!-- HISTORY VIEW -->
@@ -62,7 +63,10 @@
 
   <!-- NEW WORKOUT VIEW -->
   <section id="view-new" hidden>
-    <button class="btn small" id="backFromNew">‹ Cancel</button>
+    <div class="btn-row" style="justify-content:flex-end;">
+      <button class="btn small danger" id="discardWorkoutBtn">Discard Workout</button>
+    </div>
+    <p class="hint">Switch tabs anytime to check History or Exercises — this workout stays right here.</p>
 
     <div class="field" style="margin-top:14px;">
       <label for="newWorkoutName">Workout name (optional)</label>
@@ -154,8 +158,6 @@
   </section>
 
 </main>
-
-<button class="fab" id="newWorkoutFab">+ New Workout</button>
 
 <script src="app.js"></script>
 </body>

@@ -68,12 +68,23 @@ Tap **Save**. The sync dot at the top turns green once it's connected.
 
 ## Using it
 
+Three tabs, always available:
+
 - **History** (home screen): every past workout, newest first. Tap one to see full detail,
   or delete it.
-- **+ New Workout**: name it, set the date, then repeatedly pick a category → pick or type
-  an exercise → the app shows what you logged for that exercise last time → enter this
+- **Exercises**: every exercise you've ever logged, grouped by category (searchable), so you
+  can pull up the full set/rep history for one specific lift.
+- **Workout**: name it, set the date, then repeatedly pick a category → pick or type an
+  exercise → the app shows what you logged for that exercise last time → enter this
   session's sets (reps + weight per set) → add it to the workout. Tap **Finish & Save**
-  when done.
+  when done, or **Discard Workout** to throw it away.
+
+The Workout tab is sticky: once you've started one, switching to History or Exercises to
+check past sessions never loses it — tap Workout again and you're right back where you left
+off. The in-progress workout is also saved to the browser after every change, so if the app
+gets reloaded or killed in the background (iOS does this if you switch apps for a while),
+reopening it restores the workout exactly as you left it instead of starting you over.
+
 - **Settings**: manage GitHub connection, edit the category list, and export a raw JSON
   backup any time.
 
