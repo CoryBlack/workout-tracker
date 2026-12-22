@@ -1,12 +1,13 @@
 // Bump this on every deploy that touches a cached file — changing this string changes
 // the byte content of sw.js itself, which is what makes the browser notice there's a
 // new service worker to install (comparing cached shell contents alone doesn't).
-const CACHE = 'workout-shell-v9';
+// Also bump the ?v= on app.js/style.css in index.html (and in SHELL below) to match.
+const CACHE = 'workout-shell-v10';
 const SHELL = [
   './',
   './index.html',
-  './style.css',
-  './app.js',
+  './style.css?v=10',
+  './app.js?v=10',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png'
@@ -37,11 +38,14 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   event.respondWith(
-    fetch(event.request)
+    // cache: 'no-cache' makes the browser revalidate with the server instead of reusing
+    // its HTTP cache (GitHub Pages sends max-age=600), so a fresh index.html never gets
+    // paired with a stale app.js from up to 10 minutes earlier.
+    fetch(event.request, { cache: 'no-cache' })
       .then(res => {
         if (res.ok) caches.open(CACHE).then(c => c.put(event.request, res.clone()));
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request).then(hit => hit || caches.match(event.request, { ignoreSearch: true })))
   );
 });

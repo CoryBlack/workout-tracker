@@ -871,7 +871,8 @@ function renderRestTimer() {
   const btn = document.getElementById('restTimerBtn');
   btn.textContent = running ? 'Reset' : 'Start';
   btn.classList.toggle('primary', !running);
-  display.parentElement.classList.toggle('running', running);
+  document.getElementById('restTimer').classList.toggle('running', running);
+  document.getElementById('restTimerLabel').textContent = running ? 'Resting' : 'Ready';
 }
 
 // ---------- Service worker ----------

@@ -289,19 +289,41 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-dim)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 16px;
-  background: var(--bg-elev);
+  gap: 16px;
+  margin-top: 12px;
+  background: linear-gradient(180deg, var(--bg-elev) 0%, #181826 100%);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 10px 12px 10px 18px;
+  padding: 16px 16px 16px 20px;
+  transition: border-color .2s, box-shadow .2s;
 }
-.rest-timer-display {
-  font-size: 40px;
+.rest-timer.running {
+  border-color: var(--accent-dim);
+  box-shadow: 0 0 0 1px var(--accent-dim) inset, 0 6px 24px rgba(90,200,160,0.12);
+}
+.rest-timer-readout { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rest-timer-label {
+  font-size: 11px;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  line-height: 1;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
-.rest-timer.running .rest-timer-display { color: var(--accent); }
-.rest-timer .btn { min-width: 96px; padding: 14px 18px; font-size: 16px; }
+.rest-timer.running .rest-timer-label { color: var(--accent); }
+.rest-timer-display {
+  font-size: 52px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--text);
+}
+.rest-timer .btn {
+  flex: 0 0 auto;
+  min-width: 104px;
+  padding: 16px 20px;
+  font-size: 17px;
+  font-weight: 700;
+  border-radius: 12px;
+  touch-action: manipulation;
+}

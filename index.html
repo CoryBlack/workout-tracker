@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -106,8 +106,14 @@
       <button class="btn primary block" id="addExerciseBtn">Add Exercise to Workout</button>
     </div>
 
-    <div class="rest-timer">
-      <div class="rest-timer-display" id="restTimerDisplay" aria-live="off">00:00</div>
+    <div class="divider"></div>
+
+    <h3 style="font-size:14px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.03em;">Rest timer</h3>
+    <div class="rest-timer" id="restTimer">
+      <div class="rest-timer-readout">
+        <span class="rest-timer-label" id="restTimerLabel">Ready</span>
+        <span class="rest-timer-display" id="restTimerDisplay">00:00</span>
+      </div>
       <button type="button" class="btn primary" id="restTimerBtn">Start</button>
     </div>
 
@@ -164,6 +170,6 @@
 
 </main>
 
-<script src="app.js"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
