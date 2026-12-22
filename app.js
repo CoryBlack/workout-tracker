@@ -3,6 +3,7 @@ const LS_DATA = 'workout-data-v1';
 const LS_SHA = 'workout-data-sha';
 const LS_SETTINGS = 'workout-settings-v1';
 const LS_PENDING = 'workout-pending-sync';
+const LS_REST_TIMER = 'workout-rest-timer-start'; // start timestamp of the running rest timer, so it survives the page being reloaded/killed in the background
 const LS_DRAFT = 'workout-draft-v1'; // in-progress workout, saved after every edit so it survives a tab switch or the app getting reloaded/killed mid-workout
 
 const DEFAULT_CATEGORIES = ['Push', 'Pull', 'Legs', 'Skill', 'Other'];
@@ -20,6 +21,7 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
   wireEvents();
+  initRestTimer();
   renderHistory();
   loadDraft();
   updateWorkoutTabLabel();
@@ -815,6 +817,61 @@ function wireEvents() {
   document.getElementById('exportBtn').addEventListener('click', exportData);
 
   window.addEventListener('online', () => { if (localStorage.getItem(LS_PENDING)) ghPushLocal(); });
+}
+
+// ---------- Rest timer ----------
+// Elapsed time is always computed from a start timestamp (Date.now() - start), never by
+// counting ticks, so it stays accurate when the browser throttles or suspends timers
+// (background tab, app switch, locked phone). The interval only repaints the display.
+let restTimerStart = null;
+let restTimerInterval = null;
+
+function initRestTimer() {
+  const saved = Number(localStorage.getItem(LS_REST_TIMER));
+  if (saved > 0 && saved <= Date.now()) restTimerStart = saved;
+  document.getElementById('restTimerBtn').addEventListener('click', () => {
+    if (restTimerStart === null) startRestTimer();
+    else resetRestTimer();
+  });
+  // Repaint immediately on return, rather than waiting for the next tick.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) renderRestTimer(); });
+  window.addEventListener('pageshow', renderRestTimer);
+  if (restTimerStart !== null) startRestTimerTicking();
+  renderRestTimer();
+}
+
+function startRestTimer() {
+  restTimerStart = Date.now();
+  try { localStorage.setItem(LS_REST_TIMER, String(restTimerStart)); } catch (e) {}
+  startRestTimerTicking();
+  renderRestTimer();
+}
+
+function resetRestTimer() {
+  restTimerStart = null;
+  try { localStorage.removeItem(LS_REST_TIMER); } catch (e) {}
+  clearInterval(restTimerInterval);
+  restTimerInterval = null;
+  renderRestTimer();
+}
+
+function startRestTimerTicking() {
+  clearInterval(restTimerInterval);
+  restTimerInterval = setInterval(renderRestTimer, 250);
+}
+
+function renderRestTimer() {
+  const elapsed = restTimerStart === null ? 0 : Math.max(0, Math.floor((Date.now() - restTimerStart) / 1000));
+  const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const ss = String(elapsed % 60).padStart(2, '0');
+  const display = document.getElementById('restTimerDisplay');
+  const text = `${mm}:${ss}`;
+  if (display.textContent !== text) display.textContent = text;
+  const running = restTimerStart !== null;
+  const btn = document.getElementById('restTimerBtn');
+  btn.textContent = running ? 'Reset' : 'Start';
+  btn.classList.toggle('primary', !running);
+  display.parentElement.classList.toggle('running', running);
 }
 
 // ---------- Service worker ----------
